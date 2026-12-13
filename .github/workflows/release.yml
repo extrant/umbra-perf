@@ -1,244 +1,92 @@
-name: Auto release on main push
+name: Release
 
+# 修改 Umbra/Umbra.csproj 里的 <Version> 并推送到 main，就会自动编译、
+# 发布 GitHub Release，并更新插件仓库文件 repo.json。
 on:
   push:
     branches: [ main ]
     paths-ignore:
       - '**/*.md'
+      - 'repo.json'
   workflow_dispatch:
-    inputs:
-      force_release:
-        description: 'Force create release even if tag exists'
-        required: false
-        default: false
-        type: boolean
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: repo-json
+  cancel-in-progress: false
 
 permissions:
   contents: write
 
 jobs:
-  detect-version-change:
+  release:
     runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.get-version.outputs.version }}
-      should-release: ${{ steps.check-release.outputs.should-release }}
-      tag-exists: ${{ steps.check-tag.outputs.exists }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Extract version from csproj
-        id: get-version
+      - name: Read version
+        id: version
         run: |
           VERSION=$(grep -oP '<Version>\K[^<]+' Umbra/Umbra.csproj | head -1)
-          if [ -z "$VERSION" ]; then
-            echo "Error: Could not extract version from Umbra/Umbra.csproj"
-            exit 1
-          fi
           echo "version=$VERSION" >> $GITHUB_OUTPUT
-          echo "Detected version: $VERSION"
-
-      - name: Check if tag already exists
-        id: check-tag
-        run: |
-          TAG="v${{ steps.get-version.outputs.version }}"
-          if git ls-remote --tags origin | grep -q "refs/tags/$TAG$"; then
+          if git ls-remote --tags origin | grep -q "refs/tags/v$VERSION$"; then
             echo "exists=true" >> $GITHUB_OUTPUT
-            echo "Tag $TAG already exists"
+            echo "v$VERSION already released, skipping"
           else
             echo "exists=false" >> $GITHUB_OUTPUT
-            echo "Tag $TAG does not exist"
           fi
-
-      - name: Determine if release should be created
-        id: check-release
-        run: |
-          FORCE_RELEASE="${{ github.event.inputs.force_release }}"
-          TAG_EXISTS="${{ steps.check-tag.outputs.exists }}"
-          if [ "$FORCE_RELEASE" = "true" ] || [ "$TAG_EXISTS" = "false" ]; then
-            echo "should-release=true" >> $GITHUB_OUTPUT
-            echo "Will create release"
-          else
-            echo "should-release=false" >> $GITHUB_OUTPUT
-            echo "Will not create release (tag exists and not forced)"
-          fi
-
-  build-and-release:
-    needs: detect-version-change
-    if: needs.detect-version-change.outputs.should-release == 'true'
-    runs-on: ubuntu-latest
-    env:
-      VERSION: ${{ needs.detect-version-change.outputs.version }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          submodules: recursive
 
       - name: Set up .NET
+        if: steps.version.outputs.exists == 'false'
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
 
-      - name: Generate changelog
-        id: changelog
+      - name: Download Dalamud (CN)
+        if: steps.version.outputs.exists == 'false'
         run: |
-          if git describe --tags --abbrev=0 >/dev/null 2>&1; then
-            PREV_TAG=$(git describe --tags --abbrev=0)
-            CHANGELOG=$(git log --pretty=format:'- %s (%h)' "${PREV_TAG}..HEAD")
-          else
-            CHANGELOG=$(git log --pretty=format:'- %s (%h)' -20)
-          fi
-          {
-            echo "changelog<<EOF"
-            echo "$CHANGELOG"
-            echo "EOF"
-          } >> $GITHUB_OUTPUT
-
-      - name: Cache NuGet packages
-        uses: actions/cache@v4
-        with:
-          path: ~/.nuget/packages
-          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', '**/packages.lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-nuget-
-
-      - name: Download and setup Dalamud
-        run: |
-          echo "Downloading Dalamud (CN distribution)..."
           wget -q https://github.com/Dalamud-DailyRoutines/Dalamud/releases/latest/download/latest.7z -O dalamud.7z
           sudo apt-get update -qq && sudo apt-get install -y -qq p7zip-full
           mkdir -p .dalamud
           7z x -y dalamud.7z -o.dalamud > /dev/null
           echo "DALAMUD_HOME=$PWD/.dalamud/" >> $GITHUB_ENV
-          ls -la .dalamud | head
 
-      - name: Restore NuGet packages
-        run: dotnet restore Umbra.sln -p:Configuration=Release -p:EnableWindowsTargeting=true
-
-      - name: Build project
-        run: dotnet build Umbra.sln -c Release --no-restore -p:EnableWindowsTargeting=true
-
-      - name: Prepare artifacts
+      - name: Build
+        if: steps.version.outputs.exists == 'false'
         run: |
+          dotnet restore Umbra.sln -p:Configuration=Release -p:EnableWindowsTargeting=true
+          dotnet build Umbra.sln -c Release --no-restore -p:EnableWindowsTargeting=true
           mkdir -p release
-          ZIP=$(find out -name 'latest.zip' -print -quit)
-          JSON=$(find out -name 'Umbra.json' -path '*Umbra/Umbra.json' -print -quit)
-          if [ -z "$ZIP" ]; then
-            echo "Error: latest.zip not found"
-            exit 1
-          fi
-          cp "$ZIP" release/latest.zip
-          if [ -n "$JSON" ]; then
-            cp "$JSON" release/Umbra.json
-          fi
-          ls -la release/
+          cp out/Release/Umbra/latest.zip release/latest.zip
+          cp out/Release/Umbra/Umbra.json release/Umbra.json
 
-      - name: Create and push tag
-        run: |
-          TAG="v${VERSION}"
-          git config --local user.email "action@github.com"
-          git config --local user.name "GitHub Action"
-          if [ "${{ needs.detect-version-change.outputs.tag-exists }}" = "true" ]; then
-            echo "Deleting existing tag $TAG"
-            git tag -d $TAG || true
-            git push origin :refs/tags/$TAG || true
-          fi
-          git tag $TAG -m "Release version ${VERSION}"
-          git push origin $TAG
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ env.VERSION }}
-          name: "Umbra XIV v${{ env.VERSION }}"
-          body: |
-            ## Umbra XIV v${{ env.VERSION }}
-
-            This release was automatically created following a version bump.
-
-            ### Changes in this release
-            ${{ steps.changelog.outputs.changelog }}
-
-            ### Installation Files
-            - `latest.zip` - **Plugin archive for installation**
-            - `Umbra.json` - Plugin manifest
-          files: |
-            release/*
-          draft: false
-          prerelease: false
-
-      - name: Check plugin repo token
-        id: plugin-token
+      - name: Create release
+        if: steps.version.outputs.exists == 'false'
         env:
-          PLUGIN_TOKEN: ${{ secrets.PLUGIN_REPO_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          if [ -n "$PLUGIN_TOKEN" ]; then
-            echo "has-token=true" >> $GITHUB_OUTPUT
-          else
-            echo "has-token=false" >> $GITHUB_OUTPUT
-            echo "PLUGIN_REPO_TOKEN is not set, skipping DalamudPlugins publish"
-          fi
+          gh release create "v$VERSION" release/latest.zip release/Umbra.json \
+            --target "$GITHUB_SHA" \
+            --title "Umbra XIV 性能优化版 v$VERSION" \
+            --notes "Umbra XIV 性能优化版 v$VERSION
 
-      - name: Publish to DalamudPlugins
-        if: steps.plugin-token.outputs.has-token == 'true'
+          插件仓库地址（在 Dalamud 设置 → 测试版 → 自定义插件仓库中添加）：
+          https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/repo.json
+
+          ⚠ 为了性能做了一些取舍，部分动画效果和界面美观度可能缺失或与原版不同。与原版共用配置，安装前请先卸载原版 Umbra。"
+
+      - name: Update repo.json
+        if: steps.version.outputs.exists == 'false'
         env:
-          PLUGIN_TOKEN: ${{ secrets.PLUGIN_REPO_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          git clone https://x-access-token:${PLUGIN_TOKEN}@github.com/QianChangUwU/DalamudPlugins.git plugins-repo
-          mkdir -p plugins-repo/Plugins/Umbra
-          cp release/latest.zip plugins-repo/Plugins/Umbra/latest.zip
-          cp release/Umbra.json plugins-repo/Plugins/Umbra/Umbra.json
-          python3 - <<'PY'
-          import json, os, time
-
-          with open("release/Umbra.json", encoding="utf-8") as f:
-              manifest = json.load(f)
-          version = os.environ["VERSION"]
-          path = "plugins-repo/pluginmaster.json"
-          base = "https://raw.githubusercontent.com/QianChangUwU/DalamudPlugins/main/Plugins/Umbra"
-
-          with open(path, encoding="utf-8") as f:
-              data = json.load(f)
-
-          entry = {
-              "Name": manifest.get("Name", "Umbra XIV"),
-              "Author": manifest.get("Author", "Una, QiongHHHZZZ"),
-              "Punchline": manifest.get("Punchline", ""),
-              "Description": manifest.get("Description", ""),
-              "InternalName": "Umbra",
-              "AssemblyVersion": version,
-              "TestingAssemblyVersion": version,
-              "DalamudApiLevel": manifest.get("DalamudApiLevel", 15),
-              "TestingDalamudApiLevel": manifest.get("DalamudApiLevel", 15),
-              "DownloadLinkInstall": base + "/latest.zip",
-              "DownloadLinkUpdate": base + "/latest.zip",
-              "DownloadLinkTesting": base + "/latest.zip",
-              "RepoUrl": manifest.get("RepoUrl", "https://github.com/QianChangUwU/umbra"),
-              "IconUrl": "",
-              "Tags": manifest.get("Tags", []),
-              "ApplicableVersion": "any",
-              "LoadPriority": 0,
-              "AcceptsFeedback": True,
-              "LastUpdate": int(time.time()),
-          }
-
-          data = [e for e in data if e.get("InternalName") != "Umbra"]
-          data.append(entry)
-
-          with open(path, "w", encoding="utf-8") as f:
-              json.dump(data, f, ensure_ascii=False, indent=4)
-              f.write("\n")
-          PY
-          cd plugins-repo
-          git config user.email "action@github.com"
-          git config user.name "GitHub Action"
-          git add .
-          git commit -m "Update Umbra to v${VERSION}"
-          git push
+          git fetch origin main
+          git checkout -B main origin/main
+          python3 .github/scripts/update_repo.py release release/Umbra.json "$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add repo.json
+          git commit -m "repo.json: v$VERSION"
+          git push origin main

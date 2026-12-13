@@ -1,15 +1,16 @@
 {
-  "Author": "Una, QiongHHHZZZ, QianChangUwU",
-  "Name": "Umbra XIV",
-  "Description": "高度可定制的工具栏与 3D 世界标记插件。",
+  "Author": "Una, QiongHHHZZZ, QianChangUwU, Siren",
+  "Name": "Umbra XIV 性能优化版",
+  "Description": "【性能优化版】这是 Umbra XIV（国服维护版）的性能优化分支，不是原版。\n\n优化内容：合并了 Una.Drawing 上游的样式缓存；鼠标离组件较远时，不再为每个组件单独开 ImGui 窗口；减少了每帧的内存分配。实测（海都，90 帧，人物静止）：插件总 CPU 约降 65%，内存分配约降 87%，垃圾回收次数减半。\n\n⚠ 注意：为了性能做了一些取舍，部分动画效果和界面美观度可能缺失或与原版不同。本插件与原版共用同一份配置，安装前请先卸载原版 Umbra，两者不能同时安装。\n\n原作者 Una；国服适配 QiongHHHZZZ、QianChangUwU；性能优化 Siren。",
   "InternalName": "Umbra",
-  "Punchline":  "为游戏添加高度可定制的工具栏与 3D 世界标记。",
-  "RepoUrl": "https://github.com/QiongHHHZZZ/umbra",
+  "Punchline": "Umbra 性能优化版：CPU 和内存占用更低，部分动画和美观度可能缺失。",
+  "RepoUrl": "https://github.com/extrant/umbra-perf",
   "DalamudApiLevel": 15,
   "Tags": [
     "ui",
-	"marker",
-	"markers",
-	"toolbar"
+    "marker",
+    "markers",
+    "toolbar",
+    "performance"
   ]
 }
