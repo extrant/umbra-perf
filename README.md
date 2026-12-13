@@ -31,7 +31,7 @@ existing UI. Dive into a new level of convenience and customization with Umbra!
 >
 > Some trade-offs were made for performance: **some animations and visual polish may be missing or differ from the original.**
 
-![下载量 Downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fextrant%2FDalamudPlugins%2Fmain%2Fpluginmaster.json&query=%24%5B%3F%28%40.InternalName%3D%3D%27Umbra%27%29%5D.DownloadCount&label=Downloads&style=for-the-badge&cacheSeconds=3600)
+![下载量 Downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fextrant%2FDalamudPlugins%2Fmain%2Fpluginmaster.json&query=%24%5B4%5D.DownloadCount&label=Downloads&style=for-the-badge&cacheSeconds=3600)
 ![版本 Version](https://img.shields.io/github/v/release/extrant/umbra-perf?label=Version&style=for-the-badge)
 
 ## 安装 · Installation
