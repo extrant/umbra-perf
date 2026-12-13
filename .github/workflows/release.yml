@@ -1,17 +1,17 @@
 name: Release
 
-# 修改 Umbra/Umbra.csproj 里的 <Version> 并推送到 main，就会自动编译、
-# 发布 GitHub Release，并更新插件仓库文件 repo.json。
+# 修改 Umbra/Umbra.csproj 里的 <Version> 并推送到 main，就会自动编译并发布 GitHub Release。
+# 插件仓库在 extrant/DalamudPlugins：下载链接指向 releases/latest，发版后只需把那边
+# pluginmaster.json 里 Umbra 的 AssemblyVersion 改成新版本；下载量由那边的 download-counts 统计。
 on:
   push:
     branches: [ main ]
     paths-ignore:
       - '**/*.md'
-      - 'repo.json'
   workflow_dispatch:
 
 concurrency:
-  group: repo-json
+  group: release
   cancel-in-progress: false
 
 permissions:
@@ -73,20 +73,6 @@ jobs:
             --notes "Umbra XIV 性能优化版 v$VERSION
 
           插件仓库地址（在 Dalamud 设置 → 测试版 → 自定义插件仓库中添加）：
-          https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/repo.json
+          https://raw.githubusercontent.com/extrant/DalamudPlugins/main/pluginmaster.json
 
           ⚠ 为了性能做了一些取舍，部分动画效果和界面美观度可能缺失或与原版不同。与原版共用配置，安装前请先卸载原版 Umbra。"
-
-      - name: Update repo.json
-        if: steps.version.outputs.exists == 'false'
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          git fetch origin main
-          git checkout -B main origin/main
-          python3 .github/scripts/update_repo.py release release/Umbra.json "$VERSION"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add repo.json
-          git commit -m "repo.json: v$VERSION"
-          git push origin main
