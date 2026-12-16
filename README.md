@@ -1,3 +1,8 @@
+> [!IMPORTANT]
+> **本仓库已停用，性能优化版改为在 fork 库 [extrant/umbra](https://github.com/extrant/umbra) 发布。** 插件仓库地址不变，已安装的会自动从新仓库更新。
+>
+> **This repository is retired. The performance edition now lives in the fork [extrant/umbra](https://github.com/extrant/umbra).** The plugin repository URL is unchanged, and existing installs update from the new repository automatically.
+
 ![](https://una-xiv.github.io/umbra-docs/images/readme-header.png)
 
 Transform your Final Fantasy XIV gameplay experience with a fully customizable toolbar that unifies all your
