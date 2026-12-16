@@ -1,4 +1,4 @@
-﻿using Dalamud.Interface;
+using Dalamud.Interface;
 using Dalamud.IoC;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
@@ -41,45 +41,28 @@ public class DrawingLib
         DebugLogger.Writer = DalamudServices.PluginLog;
 #endif
 
-        // Use the Noto Sans font that comes with Dalamud as the default font,
-        // as it supports a wide range of characters, including Japanese.
-        FontRegistry.SetNativeFontFamily(
-            0,
-            new FileInfo(
-                Path.Combine(
-                    pluginInterface.DalamudAssetDirectory.FullName,
-                    "UIRes",
-                    "NotoSansKR-Regular.otf"
-                )
-            ),
-            0
+        // 0: default text, 1: monospace, 2: icon font. Asset names differ between
+        // Dalamud distributions (global ships NotoSansKR-Regular.otf and
+        // FontAwesomeFreeSolid.otf, CN ships NotoSansCJK-*.ttc and
+        // FontAwesome710FreeSolid.otf), and a missing file used to crash the
+        // whole process through the async void setup, so try candidates and
+        // fall back to installed system families.
+        SetFont(0,
+            ["NotoSansCJK-Medium.ttc", "NotoSansCJK-Regular.ttc", "NotoSansKR-Regular.otf"],
+            ["Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI", "Arial"]
         );
 
-        FontRegistry.SetNativeFontFamily(
-            1,
-            new FileInfo(
-                Path.Combine(
-                    pluginInterface.DalamudAssetDirectory.FullName,
-                    "UIRes",
-                    "Inconsolata-Regular.ttf"
-                )
-            ),
-            0
+        SetFont(1,
+            ["Inconsolata-Regular.ttf"],
+            ["Cascadia Mono", "Consolas", "Courier New", "Arial"]
         );
 
-        FontRegistry.SetNativeFontFamily(
-            2,
-            new FileInfo(
-                Path.Combine(
-                    pluginInterface.DalamudAssetDirectory.FullName,
-                    "UIRes",
-                    "FontAwesomeFreeSolid.otf"
-                )
-            ),
-            0
+        SetFont(2,
+            ["FontAwesome710FreeSolid.otf", "FontAwesomeFreeSolid.otf"],
+            ["Font Awesome 6 Free Solid", "Font Awesome 5 Free Solid", "Segoe UI Symbol", "Arial"]
         );
 
-        FontRegistry.SetNativeFontFamily(3, "Arial");
+        SetFont(3, [], ["Arial", "Segoe UI", "Microsoft YaHei UI"]);
 
         if (GameGlyphProvider.GlyphsFile.Exists) {
             FontRegistry.SetNativeFontFamily(4, GameGlyphProvider.GlyphsFile);
@@ -90,6 +73,43 @@ public class DrawingLib
 
         UdtLoader.RegisterAttributeValueParser(new DefaultAttributeValueParser());
         UdtLoader.RegisterDirectiveParser(new SeStringDirectiveParser());
+    }
+
+    private static void SetFont(uint id, string[] assetNames, string[] fallbackFamilies)
+    {
+        string uiRes = Path.Combine(
+            DalamudServices.PluginInterface.DalamudAssetDirectory.FullName,
+            "UIRes"
+        );
+
+        foreach (string assetName in assetNames) {
+            FileInfo file = new(Path.Combine(uiRes, assetName));
+            if (!file.Exists) continue;
+
+            try {
+                FontRegistry.SetNativeFontFamily(id, file, 0);
+                return;
+            } catch (Exception e) {
+                DalamudServices.PluginLog.Warning($"Failed to load font file \"{assetName}\": {e.Message}");
+            }
+        }
+
+        HashSet<string> installedFamilies = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach (string familyName in FontRegistry.GetFontFamilies()) {
+            installedFamilies.Add(familyName);
+        }
+
+        foreach (string family in fallbackFamilies) {
+            if (!installedFamilies.Contains(family)) continue;
+
+            try {
+                FontRegistry.SetNativeFontFamily(id, family, 0);
+                return;
+            } catch (Exception e) {
+                DalamudServices.PluginLog.Warning($"Failed to load font family \"{family}\": {e.Message}");
+            }
+        }
     }
 
     /// <summary>
